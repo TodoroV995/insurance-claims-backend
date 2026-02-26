@@ -1,5 +1,9 @@
+using Claims.Application.Interfaces;
+using Claims.Application.Services;
 using Claims.Auditing;
-using Claims.Controllers;
+using Claims.Infrastructure.Auditing;
+using Claims.Infrastructure.Persistence;
+using Claims.Infrastructure.Repositories;
 using Microsoft.EntityFrameworkCore;
 using MongoDB.Driver;
 using System.Runtime.InteropServices;
@@ -13,8 +17,7 @@ var builder = WebApplication.CreateBuilder(args);
 var sqlContainer = (RuntimeInformation.IsOSPlatform(OSPlatform.Linux)
         ? new MsSqlBuilder()
             .WithImage("mcr.microsoft.com/mssql/server:2022-latest")
-        : new()
-
+        : new MsSqlBuilder()
     ).Build();
 
 var mongoContainer = new MongoDbBuilder()
@@ -32,17 +35,34 @@ builder.Services
         x.JsonSerializerOptions.Converters.Add(new JsonStringEnumConverter());
     });
 
+// --- DbContexts ---
 builder.Services.AddDbContext<AuditContext>(options =>
     options.UseSqlServer(sqlContainer.GetConnectionString()));
 
-builder.Services.AddDbContext<ClaimsContext>(options =>
+builder.Services.AddDbContext<ClaimsDbContext>(options =>
 {
     var client = new MongoClient(mongoContainer.GetConnectionString());
-    var database = client.GetDatabase(builder.Configuration["MongoDb:DatabaseName"]); // Use a default/test database name
+    var database = client.GetDatabase(builder.Configuration["MongoDb:DatabaseName"]);
     options.UseMongoDB(database.Client, database.DatabaseNamespace.DatabaseName);
 });
 
-// Learn more about configuring Swagger/OpenAPI at https://aka.ms/aspnetcore/swashbuckle
+// --- Repositories ---
+builder.Services.AddScoped<IClaimsRepository, ClaimsRepository>();
+builder.Services.AddScoped<ICoversRepository, CoversRepository>();
+
+// --- Auditing (ASYNC / BACKGROUND) ---
+builder.Services.AddSingleton<IAuditQueue, InMemoryAuditQueue>();
+builder.Services.AddSingleton<IAuditService, QueuedAuditService>();
+
+builder.Services.AddScoped<IDbAuditWriter, DbAuditWriter>();
+builder.Services.AddHostedService<AuditBackgroundWorker>();
+
+// --- Services ---
+builder.Services.AddScoped<IPremiumCalculator, PremiumCalculator>();
+builder.Services.AddScoped<IClaimsService, ClaimsService>();
+builder.Services.AddScoped<ICoversService, CoversService>();
+
+// Swagger
 builder.Services.AddEndpointsApiExplorer();
 builder.Services.AddSwaggerGen();
 
@@ -56,11 +76,11 @@ if (app.Environment.IsDevelopment())
 }
 
 app.UseHttpsRedirection();
-
 app.UseAuthorization();
-
+app.UseMiddleware<Claims.Middleware.ValidationExceptionMiddleware>();
 app.MapControllers();
 
+// Apply SQL migrations for Audit DB
 using (var scope = app.Services.CreateScope())
 {
     var context = scope.ServiceProvider.GetRequiredService<AuditContext>();

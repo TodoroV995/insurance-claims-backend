@@ -1,8 +1,7 @@
-using Claims.Auditing;
+using Claims.Application.Interfaces;
+using Claims.Contracts.Claims;
+using Claims.Domain;
 using Microsoft.AspNetCore.Mvc;
-using Microsoft.EntityFrameworkCore;
-using MongoDB.EntityFrameworkCore.Extensions;
-
 
 namespace Claims.Controllers
 {
@@ -10,90 +9,49 @@ namespace Claims.Controllers
     [Route("[controller]")]
     public class ClaimsController : ControllerBase
     {
-        private readonly ILogger<ClaimsController> _logger;
-        private readonly ClaimsContext _claimsContext;
-        private readonly Auditer _auditer;
+        private readonly IClaimsService _claimsService;
 
-        public ClaimsController(ILogger<ClaimsController> logger, ClaimsContext claimsContext, AuditContext auditContext)
+        public ClaimsController(IClaimsService claimsService)
         {
-            _logger = logger;
-            _claimsContext = claimsContext;
-            _auditer = new Auditer(auditContext);
+            _claimsService = claimsService;
         }
 
         [HttpGet]
         public async Task<IEnumerable<Claim>> GetAsync()
         {
-            return await _claimsContext.GetClaimsAsync();
+            return await _claimsService.GetAllAsync();
         }
 
-        [HttpPost]
-        public async Task<ActionResult> CreateAsync(Claim claim)
+        [HttpGet("{id}", Name = "GetClaimById")]
+        public async Task<ActionResult<Claim>> GetByIdAsync(string id)
         {
-            claim.Id = Guid.NewGuid().ToString();
-            await _claimsContext.AddItemAsync(claim);
-            _auditer.AuditClaim(claim.Id, "POST");
+            var claim = await _claimsService.GetByIdAsync(id);
+            if (claim == null) return NotFound();
             return Ok(claim);
         }
 
-        [HttpDelete("{id}")]
-        public async Task DeleteAsync(string id)
+        [HttpPost]
+        public async Task<ActionResult<Claim>> CreateAsync([FromBody] CreateClaimRequest request)
         {
-            _auditer.AuditClaim(id, "DELETE");
-            await _claimsContext.DeleteItemAsync(id);
-        }
-
-        [HttpGet("{id}")]
-        public async Task<Claim> GetAsync(string id)
-        {
-            return await _claimsContext.GetClaimAsync(id);
-        }
-    }
-
-    public class ClaimsContext : DbContext
-    {
-
-        private DbSet<Claim> Claims { get; init; }
-        public DbSet<Cover>  Covers { get; init; }
-
-        public ClaimsContext(DbContextOptions options)
-            : base(options)
-        {
-        }
-
-        protected override void OnModelCreating(ModelBuilder modelBuilder)
-        {
-            base.OnModelCreating(modelBuilder);
-            modelBuilder.Entity<Claim>().ToCollection("claims");
-            modelBuilder.Entity<Cover>().ToCollection("covers");
-        }
-
-        public async Task<IEnumerable<Claim>> GetClaimsAsync()
-        {
-            return await Claims.ToListAsync();
-        }
-
-        public async Task<Claim> GetClaimAsync(string id)
-        {
-            return await Claims
-                .Where(claim => claim.Id == id)
-                .SingleOrDefaultAsync();
-        }
-
-        public async Task AddItemAsync(Claim item)
-        {
-            Claims.Add(item);
-            await SaveChangesAsync();
-        }
-
-        public async Task DeleteItemAsync(string id)
-        {
-            var claim = await GetClaimAsync(id);
-            if (claim is not null)
+            var claim = new Claim
             {
-                Claims.Remove(claim);
-                await SaveChangesAsync();
-            }
+                CoverId = request.CoverId,
+                Created = request.Created,
+                Name = request.Name,
+                Type = request.Type,
+                DamageCost = request.DamageCost
+            };
+
+            var created = await _claimsService.CreateAsync(claim);
+
+            return CreatedAtRoute("GetClaimById", new { id = created.Id }, created);
+        }
+
+        [HttpDelete("{id}")]
+        public async Task<IActionResult> DeleteAsync(string id)
+        {
+            await _claimsService.DeleteAsync(id);
+            return NoContent();
         }
     }
 }

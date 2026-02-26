@@ -1,0 +1,11 @@
+﻿using Claims.Domain;
+
+namespace Claims.Contracts.Covers
+{
+    public class ComputePremiumRequest
+    {
+        public DateTime StartDate { get; set; }
+        public DateTime EndDate { get; set; }
+        public CoverType Type { get; set; }
+    }
+}
