@@ -1,6 +1,6 @@
 using Claims.Application.Interfaces;
 using Claims.Contracts.Claims;
-using Claims.Domain;
+using Claims.Contracts.Mappings;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Claims.Controllers
@@ -17,34 +17,27 @@ namespace Claims.Controllers
         }
 
         [HttpGet]
-        public async Task<IEnumerable<Claim>> GetAsync()
+        public async Task<IEnumerable<ClaimResponse>> GetAsync()
         {
-            return await _claimsService.GetAllAsync();
+            var claims = await _claimsService.GetAllAsync();
+            return claims.Select(x => x.ToResponse());
         }
 
         [HttpGet("{id}", Name = "GetClaimById")]
-        public async Task<ActionResult<Claim>> GetByIdAsync(string id)
+        public async Task<ActionResult<ClaimResponse>> GetByIdAsync(string id)
         {
             var claim = await _claimsService.GetByIdAsync(id);
             if (claim == null) return NotFound();
-            return Ok(claim);
+            return Ok(claim.ToResponse());
         }
 
         [HttpPost]
-        public async Task<ActionResult<Claim>> CreateAsync([FromBody] CreateClaimRequest request)
+        public async Task<ActionResult<ClaimResponse>> CreateAsync([FromBody] CreateClaimRequest request)
         {
-            var claim = new Claim
-            {
-                CoverId = request.CoverId,
-                Created = request.Created,
-                Name = request.Name,
-                Type = request.Type,
-                DamageCost = request.DamageCost
-            };
+            var entity = request.ToEntity();
+            var created = await _claimsService.CreateAsync(entity);
 
-            var created = await _claimsService.CreateAsync(claim);
-
-            return CreatedAtRoute("GetClaimById", new { id = created.Id }, created);
+            return CreatedAtRoute("GetClaimById", new { id = created.Id }, created.ToResponse());
         }
 
         [HttpDelete("{id}")]

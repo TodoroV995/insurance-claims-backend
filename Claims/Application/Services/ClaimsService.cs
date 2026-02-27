@@ -8,13 +8,13 @@ namespace Claims.Application.Services
     {
         private readonly IClaimsRepository _repo;
         private readonly IAuditService _audit;
-        private readonly ICoversService _covers;
+        private readonly IValidator<Claim> _claimValidator;
 
-        public ClaimsService(IClaimsRepository repo, IAuditService audit, ICoversService covers)
+        public ClaimsService(IClaimsRepository repo, IAuditService audit, IValidator<Claim> claimValidator)
         {
             _repo = repo;
             _audit = audit;
-            _covers = covers;
+            _claimValidator = claimValidator;
         }
 
         public Task<List<Claim>> GetAllAsync() => _repo.GetAllAsync();
@@ -23,40 +23,29 @@ namespace Claims.Application.Services
 
         public async Task<Claim> CreateAsync(Claim claim)
         {
-            var errors = new Dictionary<string, string[]>();
-
-            if (claim.DamageCost > 100_000m)
-                errors["DamageCost"] = new[] { "DamageCost cannot exceed 100.000." };
-
-            // cover must exist
-            var cover = await _covers.GetByIdAsync(claim.CoverId);
-            if (cover == null)
-            {
-                errors["CoverId"] = new[] { "Cover must exist." };
-            }
-            else
-            {
-                var claimDate = claim.Created.Date;
-                var start = cover.StartDate.Date;
-                var end = cover.EndDate.Date;
-
-                if (claimDate < start || claimDate > end)
-                    errors["Created"] = new[] { "Created date must be within the period of the related Cover." };
-            }
-
-            if (errors.Count > 0)
-                throw new ValidationException(errors);
+            await _claimValidator.ValidateAndThrowAsync(claim);
 
             claim.Id = Guid.NewGuid().ToString();
             var created = await _repo.CreateAsync(claim);
+
+            // Audit after success
             await _audit.AuditClaimAsync(created.Id, "POST");
+
             return created;
         }
 
         public async Task DeleteAsync(string id)
         {
-            await _audit.AuditClaimAsync(id, "DELETE");
+            // 1) Verify it exists
+            var existing = await _repo.GetByIdAsync(id);
+            if (existing == null)
+                throw new NotFoundException("Claim", id);
+
+            // 2) Delete first
             await _repo.DeleteAsync(id);
+
+            // 3) Audit after delete succeeds (prevents phantom audit records)
+            await _audit.AuditClaimAsync(id, "DELETE");
         }
     }
 }

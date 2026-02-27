@@ -1,6 +1,8 @@
 using Claims.Application.Interfaces;
 using Claims.Application.Services;
+using Claims.Application.Validation;
 using Claims.Auditing;
+using Claims.Domain;
 using Claims.Infrastructure.Auditing;
 using Claims.Infrastructure.Persistence;
 using Claims.Infrastructure.Repositories;
@@ -53,12 +55,15 @@ builder.Services.AddScoped<ICoversRepository, CoversRepository>();
 // --- Auditing (ASYNC / BACKGROUND) ---
 builder.Services.AddSingleton<IAuditQueue, InMemoryAuditQueue>();
 builder.Services.AddSingleton<IAuditService, QueuedAuditService>();
+builder.Services.AddSingleton<IPremiumCalculator, PremiumCalculator>();
 
 builder.Services.AddScoped<IDbAuditWriter, DbAuditWriter>();
 builder.Services.AddHostedService<AuditBackgroundWorker>();
 
 // --- Services ---
-builder.Services.AddScoped<IPremiumCalculator, PremiumCalculator>();
+builder.Services.AddScoped<IValidator<Cover>, CoverValidator>();
+builder.Services.AddScoped<IValidator<Claim>, ClaimValidator>();
+
 builder.Services.AddScoped<IClaimsService, ClaimsService>();
 builder.Services.AddScoped<ICoversService, CoversService>();
 

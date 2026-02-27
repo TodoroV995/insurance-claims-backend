@@ -8,7 +8,5 @@ namespace Claims.Application.Interfaces
         Task<Cover?> GetByIdAsync(string id);
         Task<Cover> CreateAsync(Cover cover);
         Task DeleteAsync(string id);
-
-        decimal ComputePremium(DateTime startDate, DateTime endDate, CoverType coverType);
     }
 }

@@ -10,8 +10,6 @@ namespace Claims.Infrastructure.Auditing
 
         public async Task WriteClaimAsync(string claimId, string httpRequestType, DateTime createdUtc)
         {
-            await Task.Delay(3000); // TEMP: simulate slow audit DB
-
             _audit.ClaimAudits.Add(new ClaimAudit
             {
                 Created = createdUtc,

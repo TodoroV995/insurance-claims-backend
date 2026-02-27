@@ -1,5 +1,6 @@
 ﻿using Claims.Application.Exceptions;
 using Claims.Application.Services;
+using Claims.Application.Validation;
 using Claims.Domain;
 using Claims.Tests.Fakes;
 using Xunit;
@@ -8,14 +9,21 @@ namespace Claims.Tests.Services
 {
     public class CoversServiceValidationTests
     {
-        [Fact]
-        public async Task CreateCover_StartDateInPast_ThrowsValidationException()
+        private readonly CoversService _svc;
+
+        public CoversServiceValidationTests()
         {
             var repo = new FakeCoversRepository();
             var audit = new FakeAuditService();
             var premium = new FakePremiumCalculator();
-            var svc = new CoversService(repo, audit, premium);
+            var validator = new CoverValidator();
 
+            _svc = new CoversService(repo, audit, premium, validator);
+        }
+
+        [Fact]
+        public async Task CreateCover_StartDateInPast_ThrowsValidationException()
+        {
             var cover = new Cover
             {
                 StartDate = DateTime.UtcNow.Date.AddDays(-1),
@@ -23,19 +31,13 @@ namespace Claims.Tests.Services
                 Type = CoverType.Yacht
             };
 
-            var ex = await Assert.ThrowsAsync<ValidationException>(() => svc.CreateAsync(cover));
+            var ex = await Assert.ThrowsAsync<ValidationException>(() => _svc.CreateAsync(cover));
             TestAssert.HasError(ex, "StartDate", "cannot be in the past");
-            //await Assert.ThrowsAsync<ValidationException>(() => svc.CreateAsync(cover));
         }
 
         [Fact]
         public async Task CreateCover_PeriodOver1Year_ThrowsValidationException()
         {
-            var repo = new FakeCoversRepository();
-            var audit = new FakeAuditService();
-            var premium = new FakePremiumCalculator();
-            var svc = new CoversService(repo, audit, premium);
-
             var cover = new Cover
             {
                 StartDate = DateTime.UtcNow.Date.AddDays(1),
@@ -43,9 +45,8 @@ namespace Claims.Tests.Services
                 Type = CoverType.Tanker
             };
 
-            var ex = await Assert.ThrowsAsync<ValidationException>(() => svc.CreateAsync(cover));
+            var ex = await Assert.ThrowsAsync<ValidationException>(() => _svc.CreateAsync(cover));
             TestAssert.HasError(ex, "Period", "cannot exceed 1 year");
-            //await Assert.ThrowsAsync<ValidationException>(() => svc.CreateAsync(cover));
         }
     }
 }

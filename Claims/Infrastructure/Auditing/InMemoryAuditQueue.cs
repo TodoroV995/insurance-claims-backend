@@ -8,10 +8,9 @@ namespace Claims.Infrastructure.Auditing
 
         public InMemoryAuditQueue()
         {
-            // Bounded = backpressure (prevents memory blow-up under load)
             _channel = Channel.CreateBounded<AuditMessage>(new BoundedChannelOptions(1000)
             {
-                FullMode = BoundedChannelFullMode.Wait,
+                FullMode = BoundedChannelFullMode.DropWrite,
                 SingleReader = true,
                 SingleWriter = false
             });
@@ -20,6 +19,13 @@ namespace Claims.Infrastructure.Auditing
         public ChannelReader<AuditMessage> Reader => _channel.Reader;
 
         public ValueTask EnqueueAsync(AuditMessage message, CancellationToken ct = default)
-            => _channel.Writer.WriteAsync(message, ct);
+        {
+            if (!_channel.Writer.TryWrite(message))
+            {
+                Console.WriteLine($"[AuditQueue] Queue full. Dropped audit message for entityId={message.EntityId}");
+            }
+
+            return ValueTask.CompletedTask;
+        }
     }
 }

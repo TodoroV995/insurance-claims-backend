@@ -1,5 +1,4 @@
 ﻿using MongoDB.Bson.Serialization.Attributes;
-using System.Security.Claims;
 
 namespace Claims.Domain
 {
@@ -12,7 +11,6 @@ namespace Claims.Domain
         public string CoverId { get; set; } = string.Empty;
 
         [BsonElement("created")]
-        //[BsonDateTimeOptions(DateOnly = true)]
         public DateTime Created { get; set; }
 
         [BsonElement("name")]

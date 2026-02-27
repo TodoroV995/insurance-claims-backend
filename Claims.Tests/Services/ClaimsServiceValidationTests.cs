@@ -1,5 +1,6 @@
 ﻿using Claims.Application.Exceptions;
 using Claims.Application.Services;
+using Claims.Application.Validation;
 using Claims.Domain;
 using Claims.Tests.Fakes;
 using Xunit;
@@ -8,17 +9,29 @@ namespace Claims.Tests.Services
 {
     public class ClaimsServiceValidationTests
     {
-        [Fact]
-        public async Task CreateClaim_DamageCostOverLimit_ThrowsValidationException()
+        private readonly FakeClaimsRepository _claimsRepo;
+        private readonly FakeCoversRepository _coversRepo;
+        private readonly ClaimsService _claimsService;
+        private readonly CoversService _coversService;
+
+        public ClaimsServiceValidationTests()
         {
-            var claimsRepo = new FakeClaimsRepository();
-            var coversRepo = new FakeCoversRepository();
+            _claimsRepo = new FakeClaimsRepository();
+            _coversRepo = new FakeCoversRepository();
+
             var audit = new FakeAuditService();
             var premium = new FakePremiumCalculator();
 
-            var coversService = new CoversService(coversRepo, audit, premium);
-            var claimsService = new ClaimsService(claimsRepo, audit, coversService);
+            var coverValidator = new CoverValidator();
+            _coversService = new CoversService(_coversRepo, audit, premium, coverValidator);
 
+            var claimValidator = new ClaimValidator(_coversRepo);
+            _claimsService = new ClaimsService(_claimsRepo, audit, claimValidator);
+        }
+
+        [Fact]
+        public async Task CreateClaim_DamageCostOverLimit_ThrowsValidationException()
+        {
             var claim = new Claim
             {
                 CoverId = "does-not-matter",
@@ -28,22 +41,13 @@ namespace Claims.Tests.Services
                 Name = "Test"
             };
 
-            var ex = await Assert.ThrowsAsync<ValidationException>(() => claimsService.CreateAsync(claim));
+            var ex = await Assert.ThrowsAsync<ValidationException>(() => _claimsService.CreateAsync(claim));
             TestAssert.HasError(ex, "DamageCost", "cannot exceed");
-            //await Assert.ThrowsAsync<ValidationException>(() => claimsService.CreateAsync(claim));
         }
 
         [Fact]
         public async Task CreateClaim_CoverMissing_ThrowsValidationException()
         {
-            var claimsRepo = new FakeClaimsRepository();
-            var coversRepo = new FakeCoversRepository();
-            var audit = new FakeAuditService();
-            var premium = new FakePremiumCalculator();
-
-            var coversService = new CoversService(coversRepo, audit, premium);
-            var claimsService = new ClaimsService(claimsRepo, audit, coversService);
-
             var claim = new Claim
             {
                 CoverId = "missing",
@@ -53,30 +57,19 @@ namespace Claims.Tests.Services
                 Name = "Test"
             };
 
-            var ex = await Assert.ThrowsAsync<ValidationException>(() => claimsService.CreateAsync(claim));
+            var ex = await Assert.ThrowsAsync<ValidationException>(() => _claimsService.CreateAsync(claim));
             TestAssert.HasError(ex, "CoverId", "must exist");
-            //await Assert.ThrowsAsync<ValidationException>(() => claimsService.CreateAsync(claim));
         }
 
         [Fact]
         public async Task CreateClaim_CreatedOutsideCoverPeriod_ThrowsValidationException()
         {
-            var claimsRepo = new FakeClaimsRepository();
-            var coversRepo = new FakeCoversRepository();
-            var audit = new FakeAuditService();
-            var premium = new FakePremiumCalculator();
-
-            var coversService = new CoversService(coversRepo, audit, premium);
-
-            // Create a valid cover through service (so Id is assigned)
-            var cover = await coversService.CreateAsync(new Cover
+            var cover = await _coversService.CreateAsync(new Cover
             {
                 StartDate = DateTime.UtcNow.Date.AddDays(1),
                 EndDate = DateTime.UtcNow.Date.AddDays(10),
                 Type = CoverType.Yacht
             });
-
-            var claimsService = new ClaimsService(claimsRepo, audit, coversService);
 
             var claim = new Claim
             {
@@ -87,9 +80,8 @@ namespace Claims.Tests.Services
                 Name = "Test"
             };
 
-            var ex = await Assert.ThrowsAsync<ValidationException>(() => claimsService.CreateAsync(claim));
+            var ex = await Assert.ThrowsAsync<ValidationException>(() => _claimsService.CreateAsync(claim));
             TestAssert.HasError(ex, "Created", "within the period");
-            //await Assert.ThrowsAsync<ValidationException>(() => claimsService.CreateAsync(claim));
         }
     }
 }

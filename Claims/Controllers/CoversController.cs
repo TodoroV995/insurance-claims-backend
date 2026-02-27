@@ -1,6 +1,6 @@
 using Claims.Application.Interfaces;
 using Claims.Contracts.Covers;
-using Claims.Domain;
+using Claims.Contracts.Mappings;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Claims.Controllers
@@ -10,45 +10,42 @@ namespace Claims.Controllers
     public class CoversController : ControllerBase
     {
         private readonly ICoversService _coversService;
+        private readonly IPremiumCalculator _premiumCalculator;
 
-        public CoversController(ICoversService coversService)
+        public CoversController(ICoversService coversService, IPremiumCalculator premiumCalculator)
         {
             _coversService = coversService;
+            _premiumCalculator = premiumCalculator;
         }
 
         [HttpGet]
-        public async Task<IEnumerable<Cover>> GetAsync()
+        public async Task<IEnumerable<CoverResponse>> GetAsync()
         {
-            return await _coversService.GetAllAsync();
+            var covers = await _coversService.GetAllAsync();
+            return covers.Select(x => x.ToResponse());
         }
 
         [HttpGet("{id}", Name = "GetCoverById")]
-        public async Task<ActionResult<Cover>> GetByIdAsync(string id)
+        public async Task<ActionResult<CoverResponse>> GetByIdAsync(string id)
         {
             var cover = await _coversService.GetByIdAsync(id);
             if (cover == null) return NotFound();
-            return Ok(cover);
+            return Ok(cover.ToResponse());
         }
 
         [HttpPost]
-        public async Task<ActionResult<Cover>> CreateAsync([FromBody] CreateCoverRequest request)
+        public async Task<ActionResult<CoverResponse>> CreateAsync([FromBody] CreateCoverRequest request)
         {
-            var cover = new Cover
-            {
-                StartDate = request.StartDate,
-                EndDate = request.EndDate,
-                Type = request.Type
-            };
+            var entity = request.ToEntity();
+            var created = await _coversService.CreateAsync(entity);
 
-            var created = await _coversService.CreateAsync(cover);
-
-            return CreatedAtRoute("GetCoverById", new { id = created.Id }, created);
+            return CreatedAtRoute("GetCoverById", new { id = created.Id }, created.ToResponse());
         }
 
         [HttpPost("compute")]
         public ActionResult<decimal> ComputePremium([FromBody] ComputePremiumRequest request)
         {
-            var premium = _coversService.ComputePremium(request.StartDate, request.EndDate, request.Type);
+            var premium = _premiumCalculator.ComputePremium(request.StartDate, request.EndDate, request.Type);
             return Ok(premium);
         }
 

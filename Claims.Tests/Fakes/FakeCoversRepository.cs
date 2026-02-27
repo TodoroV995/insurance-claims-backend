@@ -9,7 +9,11 @@ namespace Claims.Tests.Fakes
 
         public Task<List<Cover>> GetAllAsync() => Task.FromResult(_covers.ToList());
 
-        public Task<Cover?> GetByIdAsync(string id) => Task.FromResult(_covers.FirstOrDefault(x => x.Id == id));
+        public Task<Cover?> GetByIdAsync(string id)
+        {
+            var cover = _covers.FirstOrDefault(x => x.Id == id);
+            return Task.FromResult(cover);
+        }
 
         public Task<Cover> CreateAsync(Cover cover)
         {
